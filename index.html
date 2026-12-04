@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DRAM 價格追蹤</title>
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f6f4;
+  --surface: #fcfcfb;
+  --border: #e4e3df;
+  --grid: #ecebe7;
+  --text-primary: #0b0b0b;
+  --text-secondary: #52514e;
+  --text-muted: #7a7974;
+  --spot: #2a78d6;
+  --spot-band: rgba(42, 120, 214, 0.14);
+  --contract: #eb6834;
+  --contract-band: rgba(235, 104, 52, 0.14);
+  --up: #c0392b;     /* 台灣慣例：漲紅 */
+  --down: #1e8a4c;   /* 跌綠 */
+  --accent: #0d9488;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #121211;
+    --surface: #1a1a19;
+    --border: #2c2c2a;
+    --grid: #262624;
+    --text-primary: #f0efec;
+    --text-secondary: #c3c2b7;
+    --text-muted: #8f8e86;
+    --spot: #3987e5;
+    --spot-band: rgba(57, 135, 229, 0.18);
+    --contract: #d95926;
+    --contract-band: rgba(217, 89, 38, 0.2);
+    --up: #ef6b5e;
+    --down: #3fbf75;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #121211;
+  --surface: #1a1a19;
+  --border: #2c2c2a;
+  --grid: #262624;
+  --text-primary: #f0efec;
+  --text-secondary: #c3c2b7;
+  --text-muted: #8f8e86;
+  --spot: #3987e5;
+  --spot-band: rgba(57, 135, 229, 0.18);
+  --contract: #d95926;
+  --contract-band: rgba(217, 89, 38, 0.2);
+  --up: #ef6b5e;
+  --down: #3fbf75;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text-primary);
+  font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+}
+.wrap { max-width: 1180px; margin: 0 auto; padding: 28px 16px 64px; }
+header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; margin-bottom: 24px; }
+h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.01em; }
+.sub { color: var(--text-secondary); margin: 0; font-size: 14px; }
+.controls { display: flex; gap: 8px; flex-wrap: wrap; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.seg button {
+  border: 0; background: transparent; color: var(--text-secondary);
+  padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer;
+}
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button[aria-pressed="true"] { background: var(--text-primary); color: var(--surface); }
+section { margin-top: 36px; }
+.sec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-bottom: 12px; }
+h2 { font-size: 19px; margin: 0; display: flex; align-items: center; gap: 8px; }
+h2 .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.meta { color: var(--text-muted); font-size: 13px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+@media (max-width: 400px) { .grid { grid-template-columns: 1fr; } }
+.card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  padding: 14px 16px 10px; min-width: 0;
+}
+.card .name { font-size: 13px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .row { display: flex; align-items: baseline; gap: 10px; margin: 2px 0 2px; }
+.card .price { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.card .unit { font-size: 12px; color: var(--text-muted); }
+.chg { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.chg.up { color: var(--up); } .chg.down { color: var(--down); } .chg.flat { color: var(--text-muted); }
+.card .range { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.chart-box { position: relative; height: 150px; margin-top: 8px; }
+.note { color: var(--text-muted); font-size: 12px; text-align: center; padding-top: 52px; }
+table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; font-variant-numeric: tabular-nums; font-size: 14px; }
+th, td { padding: 8px 12px; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--text-secondary); font-weight: 500; font-size: 13px; }
+tr:last-child td { border-bottom: 0; }
+.table-wrap { overflow-x: auto; border-radius: 12px; }
+details { margin-top: 12px; }
+summary { cursor: pointer; color: var(--text-secondary); font-size: 14px; }
+footer { margin-top: 48px; color: var(--text-muted); font-size: 12px; line-height: 1.7; }
+footer a { color: var(--text-secondary); }
+.err { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; color: var(--text-secondary); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>DRAM 價格追蹤</h1>
+      <p class="sub" id="sub">載入中…</p>
+    </div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="時間範圍" id="range">
+        <button data-days="30">1 月</button>
+        <button data-days="90">3 月</button>
+        <button data-days="365">1 年</button>
+        <button data-days="0" aria-pressed="true">全部</button>
+      </div>
+      <div class="seg" role="group" aria-label="主題" id="theme">
+        <button data-t="light">淺色</button>
+        <button data-t="dark">深色</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="app"></div>
+
+  <footer>
+    資料來源：<a href="https://www.trendforce.com/price/dram/dram_spot" target="_blank" rel="noopener">TrendForce / DRAMeXchange</a> 公開報價，單位 USD。
+    現貨價為每日盤勢均價（Session Average），每個交易日更新；合約價為 PC DRAM 合約均價，每月上、下半月各公布一次。
+    台股慣例：<span class="chg up">紅色為漲</span>、<span class="chg down">綠色為跌</span>。
+    本頁每天由 GitHub Actions 自動抓取，歷史資料從開始追蹤日起累積。
+  </footer>
+</div>
+
+<script>
+(function () {
+  // ---------- theme toggle ----------
+  const root = document.documentElement;
+  try { const t = localStorage.getItem("theme"); if (t) root.dataset.theme = t; } catch (e) {}
+  const themeBtns = document.querySelectorAll("#theme button");
+  function markTheme() {
+    const cur = root.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    themeBtns.forEach(b => b.setAttribute("aria-pressed", b.dataset.t === cur));
+  }
+  themeBtns.forEach(b => b.addEventListener("click", () => {
+    root.dataset.theme = b.dataset.t;
+    try { localStorage.setItem("theme", b.dataset.t); } catch (e) {}
+    markTheme(); renderCharts();
+  }));
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { markTheme(); renderCharts(); });
+  markTheme();
+
+  const css = n => getComputedStyle(root).getPropertyValue(n).trim();
+  const fmt = (v, d) => v == null ? "—" : v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const dec = v => (v != null && v < 20 ? 3 : 2);
+
+  let data = null, days = 0;
+  const charts = [];
+
+  document.querySelectorAll("#range button").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll("#range button").forEach(x => x.setAttribute("aria-pressed", x === b));
+    days = +b.dataset.days; renderCharts();
+  }));
+
+  fetch("data/history.json", { cache: "no-store" })
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(d => { data = d; build(); })
+    .catch(e => {
+      document.getElementById("app").innerHTML = '<div class="err">無法載入 data/history.json（' + e.message + '）。若直接開啟本機檔案，請改用本機伺服器或 GitHub Pages 網址。</div>';
+      document.getElementById("sub").textContent = "";
+    });
+
+  function itemsOf(records) {
+    const names = [];
+    records.forEach(r => Object.keys(r.prices).forEach(n => { if (!names.includes(n)) names.push(n); }));
+    return names;
+  }
+
+  function chgClass(c) { return c > 0 ? "up" : c < 0 ? "down" : "flat"; }
+  function chgText(c) { return c == null ? "" : (c > 0 ? "▲ " : c < 0 ? "▼ " : "— ") + Math.abs(c).toFixed(2) + "%"; }
+
+  function build() {
+    const spot = data.spot || [], contract = data.contract || [];
+    const ls = spot[spot.length - 1], lc = contract[contract.length - 1];
+    document.getElementById("sub").textContent =
+      "現貨最後更新 " + (ls ? ls.updated : "—") + "　·　合約價 " + (lc ? (lc.period + "，" + lc.updated.slice(0, 10)) : "—") +
+      "　·　抓取時間 " + (data.fetched_at || "—");
+
+    const app = document.getElementById("app");
+    app.innerHTML = "";
+    app.appendChild(section("spot", "DRAM 現貨價", "每日更新 · 已累積 " + spot.length + " 個交易日", spot));
+    app.appendChild(section("contract", "DRAM 合約價", "每半月更新 · 已累積 " + contract.length + " 期", contract));
+    renderCharts();
+  }
+
+  function section(kind, title, meta, records) {
+    const s = document.createElement("section");
+    const names = itemsOf(records);
+    const last = records[records.length - 1];
+    s.innerHTML = '<div class="sec-head"><h2><span class="dot" style="background:var(--' + kind + ')"></span>' + title +
+      '</h2><span class="meta">' + meta + '</span></div><div class="grid"></div>';
+    const grid = s.querySelector(".grid");
+    names.forEach(n => {
+      const p = last && last.prices[n];
+      const c = document.createElement("div");
+      c.className = "card";
+      c.innerHTML =
+        '<div class="name" title="' + n + '">' + n + '</div>' +
+        '<div class="row"><span class="price">' + (p ? fmt(p.avg, dec(p.avg)) : "—") + '</span><span class="unit">USD</span>' +
+        (p ? '<span class="chg ' + chgClass(p.chg) + '">' + chgText(p.chg) + '</span>' : "") + '</div>' +
+        '<div class="range">' + (kind === "spot" ? "當日" : "本期") + '區間 ' + (p ? fmt(p.low, 2) + " – " + fmt(p.high, 2) : "—") + '</div>' +
+        '<div class="chart-box"><canvas aria-label="' + n + ' 走勢圖"></canvas></div>';
+      grid.appendChild(c);
+      charts.push({ kind, name: n, records, canvas: c.querySelector("canvas"), box: c.querySelector(".chart-box"), chart: null });
+    });
+
+    // table view of the full history
+    const det = document.createElement("details");
+    const rows = records.slice().reverse().map(r =>
+      "<tr><td>" + r.date + (r.period ? "（" + r.period + "）" : "") + "</td>" +
+      names.map(n => "<td>" + (r.prices[n] ? fmt(r.prices[n].avg, dec(r.prices[n].avg)) : "—") + "</td>").join("") + "</tr>").join("");
+    det.innerHTML = "<summary>歷史數據表（均價）</summary><div class='table-wrap' style='margin-top:10px'><table><thead><tr><th>日期</th>" +
+      names.map(n => "<th>" + n + "</th>").join("") + "</tr></thead><tbody>" + rows + "</tbody></table></div>";
+    s.appendChild(det);
+    return s;
+  }
+
+  function filtered(records) {
+    if (!days || !records.length) return records;
+    const end = new Date(records[records.length - 1].date);
+    const start = new Date(end); start.setDate(start.getDate() - days);
+    return records.filter(r => new Date(r.date) >= start);
+  }
+
+  function renderCharts() {
+    if (!data) return;
+    const grid = css("--grid"), muted = css("--text-muted"), surface = css("--surface"), ink = css("--text-primary");
+    charts.forEach(c => {
+      if (c.chart) { c.chart.destroy(); c.chart = null; }
+      const recs = filtered(c.records).filter(r => r.prices[c.name]);
+      const old = c.box.querySelector(".note"); if (old) old.remove();
+      c.canvas.style.display = "";
+      const line = css("--" + c.kind), band = css("--" + c.kind + "-band");
+      const labels = recs.map(r => c.kind === "contract" && r.period ? r.period + " " + r.date.slice(0, 4) : r.date.slice(5));
+      const avg = recs.map(r => r.prices[c.name].avg);
+      const hi = recs.map(r => r.prices[c.name].high);
+      const lo = recs.map(r => r.prices[c.name].low);
+      c.chart = new Chart(c.canvas, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            { label: "高", data: hi, borderWidth: 0, pointRadius: 0, pointHitRadius: 0, fill: "+1", backgroundColor: band },
+            { label: "低", data: lo, borderWidth: 0, pointRadius: 0, pointHitRadius: 0, fill: false },
+            { label: "均價", data: avg, borderColor: line, backgroundColor: line, borderWidth: 2,
+              pointRadius: recs.length <= 2 ? 4 : 0, pointHoverRadius: 5, pointHoverBorderColor: surface, pointHoverBorderWidth: 2, tension: 0.25 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, animation: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: surface, titleColor: ink, bodyColor: ink, borderColor: css("--border"), borderWidth: 1,
+              padding: 10, displayColors: false,
+              callbacks: {
+                title: items => { const r = recs[items[0].dataIndex]; return r.date + (r.period ? "（" + r.period + "）" : ""); },
+                label: () => null,
+                afterBody: items => {
+                  const p = recs[items[0].dataIndex].prices[c.name];
+                  return ["均價  " + fmt(p.avg, dec(p.avg)), "區間  " + fmt(p.low, 2) + " – " + fmt(p.high, 2), "漲跌  " + chgText(p.chg)];
+                }
+              }
+            }
+          },
+          scales: {
+            x: { grid: { display: false }, border: { color: grid }, ticks: { color: muted, maxTicksLimit: 5, maxRotation: 0, font: { size: 11 } } },
+            y: { grid: { color: grid }, border: { display: false }, ticks: { color: muted, maxTicksLimit: 4, font: { size: 11 } } }
+          }
+        }
+      });
+      if (recs.length < 2) {
+        const n = document.createElement("div");
+        n.className = "note"; n.style.position = "absolute"; n.style.inset = "0"; n.style.pointerEvents = "none";
+        n.textContent = "走勢資料累積中";
+        c.box.appendChild(n);
+      }
+    });
+  }
+})();
+</script>
+</body>
+</html>
