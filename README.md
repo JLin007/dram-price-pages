@@ -4,10 +4,10 @@
 
 每天自動抓取 DRAM 現貨價與合約價，並以網頁呈現當日價格與走勢圖。
 
-- **資料來源**：[TrendForce / DRAMeXchange](https://www.trendforce.com/price/dram/dram_spot) 公開報價（USD）
+- **資料來源**：[DRAMeXchange](https://www.dramexchange.com/) 公開報價（USD），TrendForce 價格頁為備援
   - 現貨價：DDR5 16Gb、DDR4 16Gb/8Gb、DDR3 4Gb 等，每個交易日更新
   - 合約價：PC DRAM 合約價（SO-DIMM 模組及顆粒），每月上、下半月各公布一次
-- **自動更新**：GitHub Actions（`.github/workflows/update.yml`）於台灣時間平日 12:00、19:00 執行，
+- **自動更新**：GitHub Actions（`.github/workflows/update.yml`）於台灣時間平日 12:30、14:30、18:30、20:30 執行，
   把新資料寫入 `data/history.json` 並重新發布 GitHub Pages
 - **網頁**：`index.html`（Chart.js），支援 1 月 / 3 月 / 1 年 / 全部 區間、淺色 / 深色主題、歷史數據表
 
