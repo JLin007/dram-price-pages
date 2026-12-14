@@ -45,5 +45,14 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: .
+      # GitHub 的 artifact API 偶爾會暫時找不到剛上傳的檔案，
+      # 第一次發布失敗時等一分鐘再試一次。
       - id: deployment
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: Wait before retrying deploy
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 60
+      - id: deployment_retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
