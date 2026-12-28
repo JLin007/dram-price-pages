@@ -135,9 +135,9 @@ footer a { color: var(--text-secondary); }
 
   <footer>
     資料來源：<a href="https://www.dramexchange.com/" target="_blank" rel="noopener">DRAMeXchange / TrendForce</a> 公開報價，單位 USD。
-    現貨價為每日盤勢均價（Session Average），每個交易日更新；合約價為 PC DRAM 合約均價，每月上、下半月各公布一次。
+    現貨價為每日盤勢均價（Session Average），每個交易日更新；合約價為 PC DRAM 合約均價，每月上、下半月各公布一次；已收錄的 2026 年資料均為下半月報價。
     台股慣例：<span class="chg up">紅色為漲</span>、<span class="chg down">綠色為跌</span>。
-    本頁每天由 GitHub Actions 自動抓取，歷史資料從開始追蹤日起累積。
+    本頁每天由 GitHub Actions 自動抓取，2026 年 1 月至 12 月初的歷史資料取自 <a href="https://web.archive.org/" target="_blank" rel="noopener">Internet Archive</a> 網頁存檔，部分日期無存檔，圖上以直線連接。
   </footer>
 </div>
 
@@ -197,10 +197,12 @@ footer a { color: var(--text-secondary); }
 
     const app = document.getElementById("app");
     app.innerHTML = "";
-    app.appendChild(section("spot", "DRAM 現貨價", "每日更新 · 已累積 " + spot.length + " 個交易日", spot));
-    app.appendChild(section("contract", "DRAM 合約價", "每半月更新 · 已累積 " + contract.length + " 期", contract));
+    app.appendChild(section("spot", "DRAM 現貨價", "每日更新 · " + coverage(spot) + " · " + spot.length + " 個交易日", spot));
+    app.appendChild(section("contract", "DRAM 合約價", coverage(contract) + " · " + contract.length + " 期", contract));
     renderCharts();
   }
+
+  function coverage(r) { return r.length ? r[0].date + " 至 " + r[r.length - 1].date : "尚無資料"; }
 
   function section(kind, title, meta, records) {
     const s = document.createElement("section");
@@ -241,6 +243,27 @@ footer a { color: var(--text-secondary); }
     return records.filter(r => new Date(r.date) >= start);
   }
 
+  // 超過約兩個月標月初，較短區間標資料日
+  function dateTicks(xs, span) {
+    if (span <= 62) {
+      const step = Math.max(1, Math.ceil(xs.length / 5));
+      return xs.filter((_, i) => i % step === 0);
+    }
+    const out = [], end = xs[xs.length - 1], d = new Date(xs[0]);
+    const step = Math.max(1, Math.ceil(span / 30.4 / 6));
+    let t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+    while (t <= end) {
+      out.push(t);
+      const n = new Date(t); t = Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + step, 1);
+    }
+    return out;
+  }
+  function tickText(v, span) {
+    const d = new Date(v), m = d.getUTCMonth() + 1;
+    if (span <= 62) return m + "/" + d.getUTCDate();
+    return span > 400 ? d.getUTCFullYear() + "/" + m : m + "月";
+  }
+
   function renderCharts() {
     if (!data) return;
     const grid = css("--grid"), muted = css("--text-muted"), surface = css("--surface"), ink = css("--text-primary");
@@ -250,19 +273,21 @@ footer a { color: var(--text-secondary); }
       const old = c.box.querySelector(".note"); if (old) old.remove();
       c.canvas.style.display = "";
       const line = css("--" + c.kind), band = css("--" + c.kind + "-band");
-      const labels = recs.map(r => c.kind === "contract" && r.period ? r.period + " " + r.date.slice(0, 4) : r.date.slice(5));
-      const avg = recs.map(r => r.prices[c.name].avg);
-      const hi = recs.map(r => r.prices[c.name].high);
-      const lo = recs.map(r => r.prices[c.name].low);
+      // x 軸用實際日期（毫秒），缺日時間距才不會失真
+      const xs = recs.map(r => Date.parse(r.date));
+      const pts = f => recs.map((r, i) => ({ x: xs[i], y: r.prices[c.name][f] }));
+      const spanDays = recs.length ? (xs[xs.length - 1] - xs[0]) / 864e5 : 0;
+      const avg = pts("avg");
+      const hi = pts("high");
+      const lo = pts("low");
       c.chart = new Chart(c.canvas, {
         type: "line",
         data: {
-          labels,
           datasets: [
             { label: "高", data: hi, borderWidth: 0, pointRadius: 0, pointHitRadius: 0, fill: "+1", backgroundColor: band },
             { label: "低", data: lo, borderWidth: 0, pointRadius: 0, pointHitRadius: 0, fill: false },
-            { label: "均價", data: avg, borderColor: line, backgroundColor: line, borderWidth: 2,
-              pointRadius: recs.length <= 2 ? 4 : 0, pointHoverRadius: 5, pointHoverBorderColor: surface, pointHoverBorderWidth: 2, tension: 0.25 }
+            { label: "均價", data: avg, clip: false, borderColor: line, backgroundColor: line, borderWidth: 2,
+              pointRadius: recs.length <= 2 ? 4 : c.kind === "contract" ? 3 : 0, pointHoverRadius: 5, pointHoverBorderColor: surface, pointHoverBorderWidth: 2, tension: 0 }
           ]
         },
         options: {
@@ -284,7 +309,12 @@ footer a { color: var(--text-secondary); }
             }
           },
           scales: {
-            x: { grid: { display: false }, border: { color: grid }, ticks: { color: muted, maxTicksLimit: 5, maxRotation: 0, font: { size: 11 } } },
+            x: {
+              type: "linear", min: xs.length > 1 ? xs[0] : xs[0] - 864e5, max: xs.length > 1 ? xs[xs.length - 1] : xs[0] + 864e5,
+              grid: { display: false }, border: { color: grid },
+              afterBuildTicks: ax => { ax.ticks = dateTicks(xs, spanDays).map(value => ({ value })); },
+              ticks: { color: muted, autoSkip: true, maxRotation: 0, font: { size: 11 }, callback: v => tickText(v, spanDays) }
+            },
             y: { grid: { color: grid }, border: { display: false }, ticks: { color: muted, maxTicksLimit: 4, font: { size: 11 } } }
           }
         }

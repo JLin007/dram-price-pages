@@ -11,7 +11,8 @@
   把新資料寫入 `data/history.json` 並重新發布 GitHub Pages
 - **網頁**：`index.html`（Chart.js），支援 1 月 / 3 月 / 1 年 / 全部 區間、淺色 / 深色主題、歷史數據表
 
-TrendForce 的歷史走勢只開放付費會員，因此歷史資料從開始追蹤的那天起逐日累積。
+TrendForce 的歷史走勢只開放付費會員，因此 2026-12-04 以前的 2026 年資料
+由 Internet Archive 的 TrendForce / DRAMeXchange 網頁存檔回補（部分日期無存檔），之後逐日累積。
 
 ## 本機使用
 
